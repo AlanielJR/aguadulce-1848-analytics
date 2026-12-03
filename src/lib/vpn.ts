@@ -1,10 +1,14 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { hasSupabase } from "./config";
+import { supabase } from "./supabase";
 
 /**
  * Datos de liga desde Virtual Pro Network (VPN), donde el club juega la LFV.
  * VPN no ofrece API pública: sus páginas incluyen los datos en `__NEXT_DATA__`
- * (JSON). Se leen 4 páginas como mucho cada 30 minutos y se cita la fuente.
+ * (JSON). VPN (Cloudflare) bloquea a los servidores de Vercel, así que el
+ * puente de casa (scripts/ea-bridge.mjs) lee las páginas como mucho cada
+ * 30 minutos y las envía a POST /api/league; aquí se guarda la última copia.
  */
 export const VPN_BASE = "https://virtualpronetwork.com";
 export const VPN_TEAM_PATH = process.env.VPN_TEAM_PATH ?? "/pa/teams/aguadulce-1848";
@@ -98,20 +102,36 @@ const mapMatch = (i: any): LeagueMatch => ({
   forfeit: Boolean(i.forfeit),
 });
 
-async function loadLeague(): Promise<LeagueData> {
+/** Páginas de VPN tal como las envía el puente (pageProps de cada una). */
+export interface VpnPages {
+  team: any;
+  fixtures: any;
+  results: any;
+  standings: any | null;
+}
+
+/** Busca la competición de liga activa en la página del equipo. */
+export const leagueHref = (team: any): string | null =>
+  (team?.general?.competitions ?? []).find((c: any) => c.kind === "league" && !c.withdrawn)?.href ?? null;
+
+async function fetchPages(): Promise<VpnPages> {
   const [team, fixtures, results] = await Promise.all([
     pageProps(VPN_TEAM_PATH),
     pageProps(`${VPN_TEAM_PATH}/matches?view=fixtures`),
     pageProps(`${VPN_TEAM_PATH}/matches?view=results`),
   ]);
+  const href = leagueHref(team);
+  return { team, fixtures, results, standings: href ? await pageProps(href) : null };
+}
 
+/** Convierte las páginas de VPN en los datos que muestra la web. */
+export function buildLeague({ team, fixtures, results, standings }: VpnPages): LeagueData {
   const comp = (team.general?.competitions ?? []).find((c: any) => c.kind === "league" && !c.withdrawn);
   const sum = comp && (team.general?.summaries ?? []).find((s: any) => s.scopeKey === comp.scopeKey);
 
   let table: LeagueRow[] = [];
-  if (comp?.href) {
-    const st = await pageProps(comp.href);
-    table = (st.table ?? []).map((r: any) => ({
+  if (standings) {
+    table = (standings.table ?? []).map((r: any) => ({
       pos: r.pos,
       name: r.team?.name ?? "",
       logo: r.team?.logoSmallUrl ?? null,
@@ -154,13 +174,29 @@ async function loadLeague(): Promise<LeagueData> {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/** Datos de liga cacheados 30 min. Devuelve null si VPN no responde. */
+/** Guarda la última copia enviada por el puente. */
+export async function saveLeague(data: LeagueData) {
+  const { error } = await supabase()
+    .from("league_snapshot")
+    .upsert({ id: "current", data, updated_at: new Date().toISOString() });
+  if (error) throw new Error(`Supabase: ${error.message}`);
+}
+
+/**
+ * Datos de liga: la última copia guardada por el puente. Sin base de datos
+ * (desarrollo local) se leen directamente de VPN. Null si no hay datos.
+ */
 export async function getLeague(): Promise<LeagueData | null> {
   "use cache";
   cacheTag(TAG_LEAGUE);
   cacheLife({ stale: 300, revalidate: 1800, expire: 86400 });
   try {
-    return await loadLeague();
+    if (hasSupabase()) {
+      const { data, error } = await supabase().from("league_snapshot").select("data").eq("id", "current").maybeSingle();
+      if (error) throw new Error(`Supabase: ${error.message}`);
+      return (data?.data as LeagueData | undefined) ?? null;
+    }
+    return buildLeague(await fetchPages());
   } catch (e) {
     console.error("[vpn]", (e as Error).message);
     return null;

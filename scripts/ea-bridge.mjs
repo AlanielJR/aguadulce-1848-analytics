@@ -11,6 +11,9 @@
  *   { "siteUrl": "https://aguadulce1848fc.vercel.app", "secret": "<CRON_SECRET>" }
  * También acepta las variables de entorno SITE_URL y CRON_SECRET.
  *
+ * También lee la liga en Virtual Pro Network (como mucho cada 30 min), que
+ * igualmente bloquea a Vercel, y la envía a /api/league.
+ *
  * Uso: node scripts/ea-bridge.mjs [--force]
  */
 import { createHash } from "node:crypto";
@@ -23,6 +26,10 @@ const PLATFORM = "common-gen5";
 const TYPES = ["leagueMatch", "playoffMatch", "friendlyMatch"];
 const EA_URL = (t) =>
   `https://proclubs.ea.com/api/fc/clubs/matches?platform=${PLATFORM}&clubIds=${CLUB_ID}&matchType=${t}&maxResultCount=10`;
+
+const VPN_BASE = "https://virtualpronetwork.com";
+const VPN_TEAM_PATH = "/pa/teams/aguadulce-1848";
+const LEAGUE_EVERY_MS = 30 * 60 * 1000;
 
 const dataDir = join(process.env.LOCALAPPDATA ?? homedir(), "AguadulceBridge");
 mkdirSync(dataDir, { recursive: true });
@@ -56,10 +63,24 @@ const readState = () => {
   }
 };
 
-async function main() {
-  const { siteUrl, secret } = loadConfig();
-  const force = process.argv.includes("--force");
+const saveState = (patch) => writeFileSync(stateFile, JSON.stringify({ ...readState(), ...patch }));
 
+async function postJson(siteUrl, secret, path, body) {
+  const res = await fetch(`${siteUrl}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(290000),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    const hint = text.includes("Security Checkpoint") ? " (Vercel pidió verificación de seguridad)" : "";
+    throw new Error(`Web respondió HTTP ${res.status}${hint}: ${text.slice(0, 200)}`);
+  }
+  return JSON.parse(text);
+}
+
+async function syncEa(siteUrl, secret, force) {
   const payloads = {};
   for (const t of TYPES) {
     try {
@@ -82,23 +103,65 @@ async function main() {
   const recent = state.lastSent && Date.now() - Date.parse(state.lastSent) < 60 * 60 * 1000;
   if (!force && state.lastHash === hash && recent) return log("Sin partidos nuevos.");
 
-  const res = await fetch(`${siteUrl}/api/cron/sync`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ payloads }),
-    signal: AbortSignal.timeout(290000),
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    const hint = text.includes("Security Checkpoint") ? " (Vercel pidió verificación de seguridad)" : "";
-    return log(`Web respondió HTTP ${res.status}${hint}: ${text.slice(0, 200)}`);
-  }
-  const out = JSON.parse(text);
-  writeFileSync(stateFile, JSON.stringify({ lastHash: hash, lastSent: new Date().toISOString() }));
+  const out = await postJson(siteUrl, secret, "/api/cron/sync", { payloads });
+  saveState({ lastHash: hash, lastSent: new Date().toISOString() });
   log(
     `Enviado. Nuevos: ${out.sync.inserted}, actualizados: ${out.sync.updated}, análisis IA: ${out.ai.done.length}` +
       (out.sync.errors.length || out.ai.errors.length ? ` | errores: ${[...out.sync.errors, ...out.ai.errors].join("; ")}` : ""),
   );
+}
+
+/* ---------------- Liga (Virtual Pro Network) ---------------- */
+
+async function vpnProps(path) {
+  const res = await fetch(VPN_BASE + path, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`VPN ${path}: HTTP ${res.status}`);
+  const m = (await res.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) throw new Error(`VPN ${path}: sin __NEXT_DATA__`);
+  return JSON.parse(m[1]).props.pageProps;
+}
+
+async function syncLeague(siteUrl, secret, force) {
+  const state = readState();
+  if (!force && state.lastLeague && Date.now() - Date.parse(state.lastLeague) < LEAGUE_EVERY_MS) return;
+
+  const [team, fixtures, results] = await Promise.all([
+    vpnProps(VPN_TEAM_PATH),
+    vpnProps(`${VPN_TEAM_PATH}/matches?view=fixtures`),
+    vpnProps(`${VPN_TEAM_PATH}/matches?view=results`),
+  ]);
+  const comp = (team.general?.competitions ?? []).find((c) => c.kind === "league" && !c.withdrawn);
+  const standings = comp?.href ? await vpnProps(comp.href) : null;
+
+  // Solo lo que usa la web (la tabla original trae todos los partidos de cada equipo).
+  const body = {
+    team: { teamId: team.teamId, general: { competitions: team.general?.competitions, summaries: team.general?.summaries } },
+    fixtures: { matches: { items: fixtures.matches?.items ?? [] } },
+    results: { matches: { items: results.matches?.items ?? [] } },
+    standings: standings && {
+      table: (standings.table ?? []).map(({ team: t, gp, gw, gt, gl, gf, gc, gd, pts, tid, pos }) => ({
+        team: { name: t?.name, logoSmallUrl: t?.logoSmallUrl },
+        gp, gw, gt, gl, gf, gc, gd, pts, tid, pos,
+      })),
+    },
+  };
+  const out = await postJson(siteUrl, secret, "/api/league", body);
+  saveState({ lastLeague: new Date().toISOString() });
+  log(`Liga enviada: ${out.competition} · puesto ${out.position} · ${out.upcoming} próximos · ${out.teams} equipos`);
+}
+
+async function main() {
+  const { siteUrl, secret } = loadConfig();
+  const force = process.argv.includes("--force");
+  // Las dos tareas son independientes: si una falla, la otra sigue.
+  for (const [name, task] of [["EA", syncEa], ["Liga", syncLeague]]) {
+    try {
+      await task(siteUrl, secret, force);
+    } catch (e) {
+      log(`${name}: ${e.message}`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 main().catch((e) => {

@@ -51,3 +51,12 @@ create policy "lectura publica partidos" on public.raw_matches for select to ano
 drop policy if exists "lectura publica analisis" on public.match_analyses;
 create policy "lectura publica analisis" on public.match_analyses for select to anon, authenticated using (true);
 -- sync_logs: sin políticas → solo accesible con la clave secreta.
+
+-- Última copia de los datos de liga (Virtual Pro Network), enviada por el puente.
+-- Sin políticas: solo la lee y escribe el servidor con la clave secreta.
+create table if not exists public.league_snapshot (
+  id         text        primary key default 'current',
+  data       jsonb       not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.league_snapshot enable row level security;

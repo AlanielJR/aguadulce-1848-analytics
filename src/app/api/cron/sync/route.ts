@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { revalidateTag } from "next/cache";
+import { isCronAuthorized } from "@/lib/auth";
 import { parseEaPayload } from "@/lib/ea/normalize";
 import { MATCH_TYPES, type MatchType } from "@/lib/ea/types";
 import { TAG_ANALYSES, TAG_MATCHES, logSync, saveMatches } from "@/lib/repo";
@@ -8,21 +8,13 @@ import { analyzePending, parseJsonSafe, syncFromEaCore } from "@/lib/sync";
 // Sincronizar + generar algunos análisis puede tardar.
 export const maxDuration = 300;
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const got = Buffer.from(req.headers.get("authorization") ?? "");
-  const want = Buffer.from(`Bearer ${secret}`);
-  return got.length === want.length && timingSafeEqual(got, want);
-}
-
 /**
  * Sincronización automática. La llama Vercel Cron (que envía
  * `Authorization: Bearer $CRON_SECRET`) o cualquier programador externo
  * (GitHub Actions, cron-job.org) con la misma cabecera.
  */
 export async function GET(req: Request) {
-  if (!authorized(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
+  if (!isCronAuthorized(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
 
   const sync = await syncFromEaCore();
   if (sync.inserted || sync.updated) revalidateTag(TAG_MATCHES, { expire: 0 });
@@ -40,7 +32,7 @@ export async function GET(req: Request) {
  * `{ "payloads": { "leagueMatch": "<texto JSON de EA>", ... } }`.
  */
 export async function POST(req: Request) {
-  if (!authorized(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
+  if (!isCronAuthorized(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
 
   let body: { payloads?: Record<string, unknown> };
   try {
