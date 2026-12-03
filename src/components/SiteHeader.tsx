@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/", label: "Inicio" },
   { href: "/partidos", label: "Partidos" },
   { href: "/jugadores", label: "Jugadores" },
+  { href: "/liga", label: "Liga" },
 ];
 // /admin no aparece en el menú: los administradores entran escribiendo la dirección.
 

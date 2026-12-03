@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
 import { GoalsChart, TrendChart } from "@/components/charts";
+import { LeagueStrip } from "@/components/league-ui";
 import { EmptyState, FormStrip, MatchCard } from "@/components/match-ui";
 import { CountUp, Reveal } from "@/components/motion";
 import { SocialIcons } from "@/components/Socials";
@@ -8,6 +10,7 @@ import { CLUB } from "@/lib/config";
 import { formatTick, POS_LABEL } from "@/lib/format";
 import { getAnalyses, getMatches } from "@/lib/repo";
 import { aggregatePlayers, summarize } from "@/lib/stats";
+import { getLeague } from "@/lib/vpn";
 
 export default async function Home() {
   const [matches, analyses] = await Promise.all([getMatches(), getAnalyses()]);
@@ -58,6 +61,10 @@ export default async function Home() {
           <Kpi label="Valoración media" value={s.avgRating} digits={2} />
         </section>
       </Reveal>
+
+      <Suspense fallback={<div className="skeleton mt-6 h-24 rounded-2xl" />}>
+        <LeagueSection />
+      </Suspense>
 
       <section className="mt-14">
         <SectionTitle title="Últimos partidos" action={<Link href="/partidos" className="text-sm text-gold hover:underline">Ver todos →</Link>} />
@@ -113,6 +120,16 @@ export default async function Home() {
         </div>
       </section>
     </>
+  );
+}
+
+async function LeagueSection() {
+  const league = await getLeague();
+  if (!league) return null;
+  return (
+    <Reveal className="mt-6 block">
+      <LeagueStrip league={league} />
+    </Reveal>
   );
 }
 
