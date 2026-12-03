@@ -186,6 +186,10 @@ export async function saveMatches(matches: StoredMatch[], source: string): Promi
 
 export async function saveAnalysis(matchId: string, analysis: StoredAnalysis) {
   if (hasSupabase()) {
+    // El análisis referencia a raw_matches: si el partido solo existe en los datos
+    // iniciales incluidos en el código, se copia primero a la base de datos.
+    const seeded = (seedMatches as unknown as StoredMatch[]).find((m) => String(m.raw.matchId) === matchId);
+    if (seeded) await saveMatches([seeded], "seed");
     const { error } = await supabase().from("match_analyses").upsert({
       platform: CLUB.platform,
       match_id: matchId,
