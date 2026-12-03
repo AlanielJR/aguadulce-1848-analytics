@@ -150,7 +150,8 @@ async function syncLeague(siteUrl, secret, force) {
   log(`Liga enviada: ${out.competition} · puesto ${out.position} · ${out.upcoming} próximos · ${out.teams} equipos`);
 
   // Informes de los partidos de liga ya jugados que aún no se enviaron.
-  const ours = (standings?.table ?? []).find((r) => r.tid === team.teamId);
+  const teamId = Number(team.teamId); // VPN lo da como texto
+  const ours = (standings?.table ?? []).find((r) => Number(r.tid) === teamId);
   const played = (ours?.matches ?? []).filter((m) => m.published && m.gteam1 !== null && m.gteam2 !== null).map((m) => m.id);
   const sent = new Set(readState().sentReports ?? []);
   const pending = played.filter((id) => !sent.has(id));
@@ -170,7 +171,7 @@ async function syncLeague(siteUrl, secret, force) {
   if (!batches.length) batches.push([]);
   for (const [i, batch] of batches.entries()) {
     const analyze = i === batches.length - 1; // la IA solo tras el último lote
-    const res = await postJson(siteUrl, secret, "/api/league/matches", { teamId: team.teamId, reports: batch, analyze });
+    const res = await postJson(siteUrl, secret, "/api/league/matches", { teamId, reports: batch, analyze });
     const st = readState();
     saveState({ sentReports: [...new Set([...(st.sentReports ?? []), ...batch.map((r) => r.match.id)])] });
     log(

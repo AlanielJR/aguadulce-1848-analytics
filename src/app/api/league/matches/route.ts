@@ -18,15 +18,16 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   if (!isCronAuthorized(req)) return Response.json({ error: "No autorizado" }, { status: 401 });
 
-  let body: { teamId?: number; reports?: VpnReport[]; analyze?: boolean };
+  let body: { teamId?: number | string; reports?: VpnReport[]; analyze?: boolean };
   try {
     body = await req.json();
   } catch {
     return Response.json({ error: "JSON inválido" }, { status: 400 });
   }
-  if (typeof body.teamId !== "number") return Response.json({ error: "Falta teamId" }, { status: 400 });
+  const teamId = Number(body.teamId);
+  if (!Number.isFinite(teamId) || teamId <= 0) return Response.json({ error: "Falta teamId" }, { status: 400 });
 
-  const stored = (body.reports ?? []).map((r) => reportToStored(r, body.teamId!)).filter((m) => m !== null);
+  const stored = (body.reports ?? []).map((r) => reportToStored(r, teamId)).filter((m) => m !== null);
   const skipped = (body.reports?.length ?? 0) - stored.length;
   let inserted = 0;
   if (stored.length) {

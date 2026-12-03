@@ -52,8 +52,8 @@ function players(side: any, ev: ReturnType<typeof eventIds>): Record<string, Raw
 export function reportToStored(report: VpnReport, ourTeamId: number): StoredMatch | null {
   const m = report?.match;
   if (!m?.published || m.forfeit || !report.home || !report.away) return null;
-  const weAreHome = report.home.teamId === ourTeamId;
-  if (!weAreHome && report.away.teamId !== ourTeamId) return null;
+  const weAreHome = Number(report.home.teamId) === ourTeamId;
+  if (!weAreHome && Number(report.away.teamId) !== ourTeamId) return null;
   const us = weAreHome ? report.home : report.away;
   const them = weAreHome ? report.away : report.home;
   if (!us.players?.length) return null;

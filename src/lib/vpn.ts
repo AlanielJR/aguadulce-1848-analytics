@@ -144,7 +144,7 @@ export function buildLeague({ team, fixtures, results, standings }: VpnPages): L
       ga: r.gc,
       gd: r.gd,
       pts: r.pts,
-      isUs: r.tid === team.teamId,
+      isUs: Number(r.tid) === Number(team.teamId),
     }));
   }
 
