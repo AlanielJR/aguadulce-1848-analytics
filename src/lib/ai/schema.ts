@@ -38,5 +38,6 @@ export interface StoredSeasonAnalysis {
   model: string;
   createdAt: string;
   matchCount: number;
+  version?: number;
   content: SeasonAnalysis;
 }

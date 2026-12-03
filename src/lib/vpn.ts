@@ -47,6 +47,16 @@ export interface LeagueMatch {
   forfeit: boolean;
 }
 
+export interface LeagueRound {
+  round: number;
+  isHome: boolean;
+  opponent: string;
+  goalsFor: number | null;
+  goalsAgainst: number | null;
+  played: boolean;
+  forfeit: boolean;
+}
+
 export interface LeagueData {
   teamUrl: string;
   competition: { name: string; stage: string; logo: string | null; href: string } | null;
@@ -65,6 +75,8 @@ export interface LeagueData {
   table: LeagueRow[];
   upcoming: LeagueMatch[];
   results: LeagueMatch[];
+  /** Todas las jornadas de Aguadulce, jugadas o no (incluye incomparecencias). */
+  rounds: LeagueRound[];
   fetchedAt: string;
 }
 
@@ -125,6 +137,29 @@ async function fetchPages(): Promise<VpnPages> {
   return { team, fixtures, results, standings: href ? await pageProps(href) : null };
 }
 
+function buildRounds(standings: any, teamId: number): LeagueRound[] {
+  const rows: any[] = standings?.table ?? [];
+  const names = new Map(rows.map((r) => [Number(r.tid), String(r.team?.name ?? "").replace(/\s+LFV$/i, "")]));
+  const ours = rows.find((r) => Number(r.tid) === teamId);
+  return (ours?.matches ?? [])
+    .map((m: any) => {
+      const home = Number(m.team1) === teamId;
+      const gf = home ? m.gteam1 : m.gteam2;
+      const ga = home ? m.gteam2 : m.gteam1;
+      const played = Boolean(m.published) && gf !== null && ga !== null;
+      return {
+        round: m.round,
+        isHome: home,
+        opponent: names.get(Number(home ? m.team2 : m.team1)) ?? "?",
+        goalsFor: played ? gf : null,
+        goalsAgainst: played ? ga : null,
+        played,
+        forfeit: Boolean(m.forfeit),
+      };
+    })
+    .sort((a: LeagueRound, b: LeagueRound) => a.round - b.round);
+}
+
 /** Convierte las páginas de VPN en los datos que muestra la web. */
 export function buildLeague({ team, fixtures, results, standings }: VpnPages): LeagueData {
   const comp = (team.general?.competitions ?? []).find((c: any) => c.kind === "league" && !c.withdrawn);
@@ -168,6 +203,7 @@ export function buildLeague({ team, fixtures, results, standings }: VpnPages): L
         }
       : null,
     table,
+    rounds: buildRounds(standings, Number(team.teamId)),
     upcoming: (fixtures.matches?.items ?? []).filter((i: any) => i.status === "scheduled").map(mapMatch),
     results: (results.matches?.items ?? []).filter((i: any) => i.status === "played").slice(0, 10).map(mapMatch),
     fetchedAt: new Date().toISOString(),

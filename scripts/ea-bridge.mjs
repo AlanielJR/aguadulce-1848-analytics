@@ -139,9 +139,15 @@ async function syncLeague(siteUrl, secret, force) {
     fixtures: { matches: { items: fixtures.matches?.items ?? [] } },
     results: { matches: { items: results.matches?.items ?? [] } },
     standings: standings && {
-      table: (standings.table ?? []).map(({ team: t, gp, gw, gt, gl, gf, gc, gd, pts, tid, pos }) => ({
+      table: (standings.table ?? []).map(({ team: t, gp, gw, gt, gl, gf, gc, gd, pts, tid, pos, matches }) => ({
         team: { name: t?.name, logoSmallUrl: t?.logoSmallUrl },
         gp, gw, gt, gl, gf, gc, gd, pts, tid, pos,
+        // Solo para Aguadulce: todas sus jornadas (incluye incomparecencias).
+        ...(Number(tid) === Number(team.teamId) && {
+          matches: (matches ?? []).map(({ id, team1, team2, gteam1, gteam2, round, published, date, forfeit }) => ({
+            id, team1, team2, gteam1, gteam2, round, published, date, forfeit,
+          })),
+        }),
       })),
     },
   };

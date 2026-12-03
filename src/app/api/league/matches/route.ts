@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { analyzeSeason } from "@/lib/ai/season";
+import { analyzeSeason, SEASON_VERSION } from "@/lib/ai/season";
 import { hasAnthropic } from "@/lib/config";
 import { isCronAuthorized } from "@/lib/auth";
 import { getMatches, logSync, saveMatches, TAG_ANALYSES, TAG_MATCHES } from "@/lib/repo";
@@ -44,7 +44,8 @@ export async function POST(req: Request) {
     try {
       const lfv = (await getMatches()).filter((m) => m.league);
       const prev = await getSeasonAnalysis();
-      if (lfv.length >= 3 && lfv.length > (prev?.matchCount ?? 0)) {
+      const outdated = lfv.length > (prev?.matchCount ?? 0) || (prev?.version ?? 1) < SEASON_VERSION;
+      if (lfv.length >= 3 && outdated) {
         await saveSeasonAnalysis(await analyzeSeason(lfv, await getLeague()));
         revalidateTag(TAG_LEAGUE, { expire: 0 });
         season = `actualizado (${lfv.length} partidos)`;
