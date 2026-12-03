@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { AI_MODEL, CLUB } from "../config";
 import type { Match } from "../ea/normalize";
-import { MATCH_TYPE_LABEL } from "../ea/types";
+import { matchLabel } from "../ea/normalize";
 import { MatchAnalysisSchema, type StoredAnalysis } from "./schema";
 
 const SYSTEM = `Eres el analista de rendimiento de ${CLUB.name}, un club competitivo de EA SPORTS FC (modalidad Clubes Pro) de Panamá.
@@ -46,7 +46,8 @@ function compactMatch(m: Match) {
   });
   return {
     id: m.id,
-    competicion: MATCH_TYPE_LABEL[m.matchType],
+    competicion: m.league ? `${m.league.competition} · Jornada ${m.league.round}` : matchLabel(m),
+    formacion: m.league?.formation,
     fechaUTC: new Date(m.timestamp * 1000).toISOString(),
     marcador: `${m.us.name} ${m.us.goals} - ${m.them.goals} ${m.them.name}`,
     resultado: m.result === "W" ? "victoria" : m.result === "D" ? "empate" : "derrota",
@@ -58,7 +59,7 @@ function compactMatch(m: Match) {
 
 function contextLine(m: Match) {
   const s = m.us.stats;
-  return `${new Date(m.timestamp * 1000).toISOString().slice(0, 10)} ${m.result} ${m.us.goals}-${m.them.goals} vs ${m.them.name} | pase ${s.passAccuracy?.toFixed(0) ?? "-"}% | entradas ${s.tackleSuccess?.toFixed(0) ?? "-"}% | disparos ${s.shots} | nota ${s.avgRating?.toFixed(2) ?? "-"}`;
+  return `${new Date(m.timestamp * 1000).toISOString().slice(0, 10)} [${matchLabel(m)}] ${m.result} ${m.us.goals}-${m.them.goals} vs ${m.them.name} | pase ${s.passAccuracy?.toFixed(0) ?? "-"}% | entradas ${s.tackleSuccess?.toFixed(0) ?? "-"}% | disparos ${s.shots} | nota ${s.avgRating?.toFixed(2) ?? "-"}`;
 }
 
 /**

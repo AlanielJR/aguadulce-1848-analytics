@@ -18,3 +18,25 @@ export interface StoredAnalysis {
   createdAt: string;
   content: MatchAnalysis;
 }
+
+/** Análisis global de la temporada en la liga (LFV). */
+export const SeasonAnalysisSchema = z.object({
+  titular: z.string().describe("Titular de la temporada, máximo 90 caracteres."),
+  resumen: z.string().describe("Diagnóstico de la temporada en 2 o 3 párrafos separados por una línea en blanco."),
+  fortalezas: z.array(z.string()).describe("Entre 2 y 4 fortalezas demostradas con datos."),
+  debilidades: z.array(z.string()).describe("Entre 3 y 5 problemas recurrentes, con cifras."),
+  figuras: z
+    .array(z.object({ nombre: z.string(), motivo: z.string() }))
+    .describe("Entre 2 y 4 jugadores destacados de la temporada y por qué."),
+  plan: z.array(z.string()).describe("Entre 3 y 5 acciones concretas para los próximos partidos."),
+  objetivo: z.string().describe("Un objetivo realista para lo que queda de temporada, según la tabla y el calendario."),
+});
+
+export type SeasonAnalysis = z.infer<typeof SeasonAnalysisSchema>;
+
+export interface StoredSeasonAnalysis {
+  model: string;
+  createdAt: string;
+  matchCount: number;
+  content: SeasonAnalysis;
+}

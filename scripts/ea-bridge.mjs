@@ -148,6 +148,63 @@ async function syncLeague(siteUrl, secret, force) {
   const out = await postJson(siteUrl, secret, "/api/league", body);
   saveState({ lastLeague: new Date().toISOString() });
   log(`Liga enviada: ${out.competition} · puesto ${out.position} · ${out.upcoming} próximos · ${out.teams} equipos`);
+
+  // Informes de los partidos de liga ya jugados que aún no se enviaron.
+  const ours = (standings?.table ?? []).find((r) => r.tid === team.teamId);
+  const played = (ours?.matches ?? []).filter((m) => m.published && m.gteam1 !== null && m.gteam2 !== null).map((m) => m.id);
+  const sent = new Set(readState().sentReports ?? []);
+  const pending = played.filter((id) => !sent.has(id));
+  const reports = [];
+  for (const id of pending) {
+    try {
+      const r = (await vpnProps(`/pa/matches/${id}`)).report;
+      if (r) reports.push(trimReport(r));
+    } catch (e) {
+      log(`Liga: informe ${id}: ${e.message}`);
+    }
+    await new Promise((ok) => setTimeout(ok, 1500)); // sin prisa: no saturar VPN
+  }
+  // Lotes pequeños; un envío sin informes también sirve para avanzar análisis IA pendientes.
+  const batches = [];
+  for (let i = 0; i < reports.length; i += 6) batches.push(reports.slice(i, i + 6));
+  if (!batches.length) batches.push([]);
+  for (const [i, batch] of batches.entries()) {
+    const analyze = i === batches.length - 1; // la IA solo tras el último lote
+    const res = await postJson(siteUrl, secret, "/api/league/matches", { teamId: team.teamId, reports: batch, analyze });
+    const st = readState();
+    saveState({ sentReports: [...new Set([...(st.sentReports ?? []), ...batch.map((r) => r.match.id)])] });
+    log(
+      `Partidos de liga: ${res.received} recibidos, ${res.inserted} nuevos` +
+        (res.season ? ` · temporada ${res.season}` : "") +
+        ` · análisis IA: ${res.ai.done.length}` +
+        (res.ai.errors.length ? ` | errores: ${res.ai.errors.join("; ")}` : ""),
+    );
+  }
+}
+
+/** Solo lo que necesita la web de cada informe de partido. */
+function trimReport(r) {
+  const side = (t) => ({
+    teamId: t.teamId,
+    team: { name: t.team?.name },
+    report: { formation: t.report?.formation },
+    players: (t.players ?? []).map((p) => ({
+      userId: p.userId,
+      name: p.name,
+      position: { group: p.position?.group },
+      motm: p.motm,
+      stats: p.stats,
+      ea: p.ea,
+    })),
+  });
+  return {
+    slug: "pa",
+    match: r.match,
+    competition: { name: r.competition?.name },
+    events: r.events,
+    home: side(r.home),
+    away: side(r.away),
+  };
 }
 
 async function main() {

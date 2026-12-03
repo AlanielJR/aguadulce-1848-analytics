@@ -7,7 +7,7 @@ export type MatchType = "leagueMatch" | "playoffMatch" | "friendlyMatch";
 export const MATCH_TYPES: MatchType[] = ["leagueMatch", "playoffMatch", "friendlyMatch"];
 
 export const MATCH_TYPE_LABEL: Record<MatchType, string> = {
-  leagueMatch: "Liga",
+  leagueMatch: "Liga EA",
   playoffMatch: "Playoffs",
   friendlyMatch: "Amistoso",
 };
@@ -56,8 +56,23 @@ export interface RawPlayerEntry {
   [key: string]: unknown;
 }
 
+/**
+ * Datos de la liga externa (LFV en Virtual Pro Network). Los partidos de la LFV
+ * se juegan en EA como amistosos privados; los que ya no están en EA se
+ * reconstruyen desde el informe de VPN (que copia las estadísticas de EA).
+ */
+export interface LeagueMeta {
+  source: "vpn";
+  vpnMatchId: number;
+  round: number;
+  competition: string;
+  href: string;
+  formation?: string;
+}
+
 export interface RawMatch {
   matchId: string | number;
+  league?: LeagueMeta;
   timestamp: Num;
   timeAgo?: unknown;
   clubs: Record<string, RawClubEntry>;
@@ -71,3 +86,8 @@ export interface StoredMatch {
   matchType: MatchType;
   raw: RawMatch;
 }
+
+/** Categoría para filtros y etiquetas: los partidos LFV van aparte. */
+export type MatchCategory = MatchType | "lfv";
+
+export const CATEGORY_LABEL: Record<MatchCategory, string> = { ...MATCH_TYPE_LABEL, lfv: "Liga LFV" };

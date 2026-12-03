@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { hasSupabase } from "./config";
+import type { StoredSeasonAnalysis } from "./ai/schema";
 import { supabase } from "./supabase";
 
 /**
@@ -201,4 +202,28 @@ export async function getLeague(): Promise<LeagueData | null> {
     console.error("[vpn]", (e as Error).message);
     return null;
   }
+}
+
+/* ---------------- Análisis de temporada (misma tabla, otra fila) ---------------- */
+
+const SEASON_ROW = "season-analysis";
+
+export async function getSeasonAnalysis(): Promise<StoredSeasonAnalysis | null> {
+  "use cache";
+  cacheTag(TAG_LEAGUE);
+  cacheLife("hours");
+  if (!hasSupabase()) return null;
+  const { data, error } = await supabase().from("league_snapshot").select("data").eq("id", SEASON_ROW).maybeSingle();
+  if (error) {
+    console.error("[season]", error.message);
+    return null;
+  }
+  return (data?.data as StoredSeasonAnalysis | undefined) ?? null;
+}
+
+export async function saveSeasonAnalysis(a: StoredSeasonAnalysis) {
+  const { error } = await supabase()
+    .from("league_snapshot")
+    .upsert({ id: SEASON_ROW, data: a, updated_at: new Date().toISOString() });
+  if (error) throw new Error(`Supabase: ${error.message}`);
 }

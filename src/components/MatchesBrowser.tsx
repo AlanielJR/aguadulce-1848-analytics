@@ -3,20 +3,26 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
-import type { Match, Result } from "@/lib/ea/normalize";
-import { MATCH_TYPE_LABEL, type MatchType } from "@/lib/ea/types";
+import { matchCategory, type Match, type Result } from "@/lib/ea/normalize";
+import { CATEGORY_LABEL, type MatchCategory } from "@/lib/ea/types";
 import { formatDate } from "@/lib/format";
 import { ResultBadge, RivalBadge, TypeChip } from "./match-ui";
 
-type TypeFilter = "all" | MatchType;
+type TypeFilter = "all" | MatchCategory;
+const CATEGORY_ORDER: MatchCategory[] = ["lfv", "leagueMatch", "playoffMatch", "friendlyMatch"];
 type ResultFilter = "all" | Result;
 
 export function MatchesBrowser({ matches, headlines }: { matches: Match[]; headlines: Record<string, string> }) {
   const [type, setType] = useState<TypeFilter>("all");
   const [result, setResult] = useState<ResultFilter>("all");
 
-  const types = useMemo(() => [...new Set(matches.map((m) => m.matchType))], [matches]);
-  const shown = matches.filter((m) => (type === "all" || m.matchType === type) && (result === "all" || m.result === result));
+  const types = useMemo(() => {
+    const present = new Set(matches.map(matchCategory));
+    return CATEGORY_ORDER.filter((c) => present.has(c));
+  }, [matches]);
+  const shown = matches.filter(
+    (m) => (type === "all" || matchCategory(m) === type) && (result === "all" || m.result === result),
+  );
 
   const tab = (active: boolean) =>
     `rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
@@ -31,7 +37,7 @@ export function MatchesBrowser({ matches, headlines }: { matches: Match[]; headl
         </button>
         {types.map((t) => (
           <button key={t} className={tab(type === t)} onClick={() => setType(t)}>
-            {MATCH_TYPE_LABEL[t]}
+            {CATEGORY_LABEL[t]}
           </button>
         ))}
         <span className="mx-2 h-6 w-px bg-white/10" aria-hidden />

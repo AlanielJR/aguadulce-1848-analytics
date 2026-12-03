@@ -1,6 +1,5 @@
 import Link from "next/link";
-import type { Match, Result } from "@/lib/ea/normalize";
-import { MATCH_TYPE_LABEL } from "@/lib/ea/types";
+import { matchLabel, type Match, type Result } from "@/lib/ea/normalize";
 import { formatDate, RESULT_LABEL } from "@/lib/format";
 
 const RESULT_STYLE: Record<Result, string> = {
@@ -35,9 +34,14 @@ export function FormStrip({ matches }: { matches: Match[] }) {
 }
 
 export function TypeChip({ match }: { match: Match }) {
+  const lfv = Boolean(match.league);
   return (
-    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
-      {MATCH_TYPE_LABEL[match.matchType]}
+    <span
+      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
+        lfv ? "border-gold/30 bg-gold/10 text-gold" : "border-white/10 bg-white/5 text-ink-2"
+      }`}
+    >
+      {matchLabel(match)}
     </span>
   );
 }

@@ -43,10 +43,39 @@ async function readStoredMatches(): Promise<StoredMatch[]> {
 /** Todos los partidos del club, el más reciente primero. */
 export async function getMatches(): Promise<Match[]> {
   const stored = await readStoredMatches();
-  return stored
+  const all = stored
     .map((s) => normalizeMatch(s, CLUB.id))
     .filter((m): m is Match => m !== null)
     .sort((a, b) => b.timestamp - a.timestamp);
+  return mergeLeagueCopies(all);
+}
+
+/**
+ * Un partido de la LFV puede existir dos veces: el amistoso de EA (completo) y
+ * la copia reconstruida desde VPN. Si coinciden marcador y hora (EA guarda el
+ * final; VPN, la hora programada), se queda el de EA con los datos de liga.
+ */
+function mergeLeagueCopies(all: Match[]): Match[] {
+  const fromVpn = all.filter((m) => m.id.startsWith("vpn-"));
+  if (!fromVpn.length) return all;
+  const drop = new Set<string>();
+  for (const v of fromVpn) {
+    const ea = all.find(
+      (m) =>
+        !m.id.startsWith("vpn-") &&
+        m.matchType === "friendlyMatch" &&
+        !m.league &&
+        m.us.goals === v.us.goals &&
+        m.them.goals === v.them.goals &&
+        m.timestamp - v.timestamp > -3600 &&
+        m.timestamp - v.timestamp < 3 * 3600,
+    );
+    if (ea) {
+      ea.league = v.league;
+      drop.add(v.id);
+    }
+  }
+  return all.filter((m) => !drop.has(m.id));
 }
 
 export async function getMatch(id: string): Promise<{ match: Match; previous: Match[] } | null> {

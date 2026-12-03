@@ -3,7 +3,9 @@ import Image from "next/image";
 import { FixtureList, NextMatchCard, ResultList, StandingsTable } from "@/components/league-ui";
 import { EmptyState, ResultBadge } from "@/components/match-ui";
 import { Reveal } from "@/components/motion";
-import { getLeague } from "@/lib/vpn";
+import { LeagueMatchList, SeasonPanel } from "@/components/SeasonPanel";
+import { getAnalyses, getMatches } from "@/lib/repo";
+import { getLeague, getSeasonAnalysis } from "@/lib/vpn";
 
 export const metadata: Metadata = {
   title: "Liga",
@@ -11,7 +13,16 @@ export const metadata: Metadata = {
 };
 
 export default async function LeaguePage() {
-  const league = await getLeague();
+  const [league, season, matches, analyses] = await Promise.all([
+    getLeague(),
+    getSeasonAnalysis(),
+    getMatches(),
+    getAnalyses(),
+  ]);
+  const leagueMatches = matches
+    .filter((m) => m.league)
+    .sort((a, b) => (b.league?.round ?? 0) - (a.league?.round ?? 0));
+  const headlines = Object.fromEntries(leagueMatches.map((m) => [m.id, analyses[m.id]?.content.titular]).filter(([, h]) => h));
 
   if (!league) {
     return (
@@ -88,6 +99,12 @@ export default async function LeaguePage() {
         </Reveal>
       )}
 
+      {season && (
+        <Reveal className="mt-10 block">
+          <SeasonPanel analysis={season} />
+        </Reveal>
+      )}
+
       <div className="mt-12 grid gap-10 xl:grid-cols-[1fr_1.15fr]">
         <section aria-labelledby="calendario">
           <SectionTitle id="calendario" title="Calendario" hint={`${upcoming.length} partidos por jugar · hora de Panamá`} />
@@ -97,11 +114,18 @@ export default async function LeaguePage() {
             <p className="text-sm text-ink-3">{next ? "No hay más partidos programados." : "No hay partidos programados."}</p>
           )}
 
-          {results.length > 0 && (
+          {leagueMatches.length > 0 ? (
             <div className="mt-10">
-              <SectionTitle title="Últimos resultados" />
-              <ResultList matches={results.slice(0, 6)} />
+              <SectionTitle title="Partidos de liga" hint="Toca un partido para ver sus estadísticas y su análisis con IA" />
+              <LeagueMatchList matches={leagueMatches} headlines={headlines} />
             </div>
+          ) : (
+            results.length > 0 && (
+              <div className="mt-10">
+                <SectionTitle title="Últimos resultados" />
+                <ResultList matches={results.slice(0, 6)} />
+              </div>
+            )
           )}
         </section>
 

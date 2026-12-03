@@ -83,7 +83,7 @@ export function AnalysisPanel({ analysis }: { analysis: StoredAnalysis }) {
   );
 }
 
-function SparkIcon() {
+export function SparkIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
       <path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z" />

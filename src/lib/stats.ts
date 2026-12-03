@@ -75,14 +75,16 @@ export function aggregatePlayers(matches: Match[]): PlayerAggregate[] {
   const chrono = [...matches].sort((a, b) => a.timestamp - b.timestamp);
   for (const m of chrono) {
     for (const p of m.us.players) {
-      let a = map.get(p.id);
+      // Por nombre: EA y VPN usan ids distintos para el mismo jugador.
+      const key = p.name.toLowerCase();
+      let a = map.get(key);
       if (!a) {
         a = {
           id: p.id, name: p.name, mainPos: p.pos, apps: 0, wins: 0, goals: 0, assists: 0, shots: 0,
           passesMade: 0, passAttempts: 0, passAccuracy: null, tacklesMade: 0, tackleAttempts: 0,
           tackleSuccess: null, saves: 0, mom: 0, avgRating: null, ratings: [], posCount: {}, ratingSum: 0,
         };
-        map.set(p.id, a);
+        map.set(key, a);
       }
       a.name = p.name; // el nombre más reciente gana
       a.apps++;

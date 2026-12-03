@@ -44,6 +44,14 @@ async function MatchContent({ params }: { params: PageProps<"/partidos/[id]">["p
           <div className="mb-6 flex flex-wrap items-center justify-center gap-3 text-xs text-ink-3">
             <TypeChip match={m} />
             <time>{formatDate(m.timestamp, { weekday: "long", year: "numeric", month: "long" })}</time>
+            {m.league && (
+              <>
+                {m.league.formation && <span>· {m.league.formation}</span>}
+                <a href={m.league.href} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
+                  Ver en Virtual Pro Network ↗
+                </a>
+              </>
+            )}
           </div>
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-8">
             <div className="flex flex-col items-center gap-2 text-center">

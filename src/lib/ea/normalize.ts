@@ -1,5 +1,5 @@
-import type { MatchType, RawMatch, RawPlayerEntry, StoredMatch } from "./types";
-import { MATCH_TYPES } from "./types";
+import type { LeagueMeta, MatchType, RawMatch, RawPlayerEntry, StoredMatch } from "./types";
+import { MATCH_TYPE_LABEL, MATCH_TYPES, type MatchCategory } from "./types";
 
 export type Result = "W" | "D" | "L";
 
@@ -53,6 +53,8 @@ export interface Match {
   wonByDnf: boolean;
   us: TeamSide;
   them: TeamSide;
+  /** Si es un partido de la LFV: jornada, competición y enlace a VPN. */
+  league: LeagueMeta | null;
 }
 
 export const num = (v: unknown): number => {
@@ -157,6 +159,7 @@ export function normalizeMatch(stored: StoredMatch, ourClubId: string): Match | 
     wonByDnf: num(ourClub.winnerByDnf) > 0,
     us,
     them,
+    league: raw.league ?? null,
   };
 }
 
@@ -183,3 +186,8 @@ export function parseEaPayload(
   });
   return { matches, errors };
 }
+
+export const matchCategory = (m: Match): MatchCategory => (m.league ? "lfv" : m.matchType);
+
+/** Etiqueta corta: "LFV · J18" para la liga, o la modalidad de EA. */
+export const matchLabel = (m: Match): string => (m.league ? `LFV · J${m.league.round}` : MATCH_TYPE_LABEL[m.matchType]);
