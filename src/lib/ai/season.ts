@@ -18,7 +18,7 @@ Reglas:
 - Es un equipo de amigos que compite en serio: sé honesto con los problemas, pero propón soluciones aplicables en Clubes Pro (posicionamiento, roles, presión, circulación, comunicación).`;
 
 /** Sube este número si cambia el prompt: el análisis de temporada se regenera. */
-export const SEASON_VERSION = 2;
+export const SEASON_VERSION = 3;
 
 const f1 = (n: number | null | undefined) => (n === null || n === undefined ? "-" : n.toFixed(1));
 
@@ -71,7 +71,9 @@ export async function analyzeSeason(matches: Match[], league: LeagueData | null)
     ...jugadores,
     "</jugadores_temporada>",
     tabla.length ? ["", "<tabla>", ...tabla, "</tabla>"].join("\n") : "",
-    proximos.length ? ["", "<proximos_partidos>", ...proximos, "</proximos_partidos>"].join("\n") : "",
+    proximos.length
+      ? ["", `<proximos_partidos quedan="${league?.upcoming.length ?? 0}" mostrados="${proximos.length}">`, ...proximos, "</proximos_partidos>"].join("\n")
+      : "",
   ].join("\n");
 
   const response = await new Anthropic().beta.messages.parse({
