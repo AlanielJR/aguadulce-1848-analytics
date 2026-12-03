@@ -1,69 +1,206 @@
 import Image from "next/image";
+import Link from "next/link";
+import { GoalsChart, TrendChart } from "@/components/charts";
+import { EmptyState, FormStrip, MatchCard } from "@/components/match-ui";
+import { CountUp, Reveal } from "@/components/motion";
+import { SocialIcons } from "@/components/Socials";
+import { CLUB } from "@/lib/config";
+import { formatTick, POS_LABEL } from "@/lib/format";
+import { getAnalyses, getMatches } from "@/lib/repo";
+import { aggregatePlayers, summarize } from "@/lib/stats";
 
-export default function Home() {
+export default async function Home() {
+  const [matches, analyses] = await Promise.all([getMatches(), getAnalyses()]);
+
+  if (!matches.length) {
+    return (
+      <>
+        <Hero />
+        <EmptyState title="Aún no hay partidos">
+          Muy pronto verás aquí las estadísticas de nuestros partidos.
+        </EmptyState>
+      </>
+    );
+  }
+
+  const s = summarize(matches, 5);
+  const players = aggregatePlayers(matches);
+  const recent = matches.slice(0, 10).reverse(); // cronológico para los gráficos
+  const goals = recent.map((m) => ({ label: formatTick(m.timestamp), rival: m.them.name, gf: m.us.goals, ga: m.them.goals }));
+  const passTrend = recent.map((m) => ({ label: formatTick(m.timestamp), rival: m.them.name, value: m.us.stats.passAccuracy }));
+  const ratingTrend = recent.map((m) => ({ label: formatTick(m.timestamp), rival: m.them.name, value: m.us.stats.avgRating }));
+
+  const leader = <K extends keyof (typeof players)[number]>(k: K) =>
+    [...players].sort((a, b) => Number(b[k] ?? 0) - Number(a[k] ?? 0))[0];
+  const regulars = players.filter((p) => p.apps >= Math.min(3, matches.length));
+  const leaders = [
+    { label: "Máximo goleador", p: leader("goals"), value: `${leader("goals").goals} goles` },
+    { label: "Máximo asistente", p: leader("assists"), value: `${leader("assists").assists} asist.` },
+    {
+      label: "Mejor valoración media",
+      p: (regulars.length ? regulars : players)[0],
+      value: (regulars.length ? regulars : players)[0].avgRating?.toFixed(2) ?? "–",
+    },
+    { label: "Más veces MVP", p: leader("mom"), value: `${leader("mom").mom} MVP` },
+  ];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
+    <>
+      <Hero summary={s} />
+
+      <Reveal>
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Indicadores">
+          <Kpi label="Partidos" value={s.played} />
+          <Kpi label="Goles / partido" value={s.goalsFor / s.played} digits={2} hint={`${s.goalsFor} en total`} />
+          <Kpi label="Encajados / partido" value={s.goalsAgainst / s.played} digits={2} hint={`${s.cleanSheets} porterías a cero`} />
+          <Kpi label="Precisión de pase" value={s.passAccuracy} suffix="%" digits={1} />
+          <Kpi label="Éxito en entradas" value={s.tackleSuccess} suffix="%" digits={1} />
+          <Kpi label="Valoración media" value={s.avgRating} digits={2} />
+        </section>
+      </Reveal>
+
+      <section className="mt-14">
+        <SectionTitle title="Últimos partidos" action={<Link href="/partidos" className="text-sm text-gold hover:underline">Ver todos →</Link>} />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {matches.slice(0, 5).map((m, i) => (
+            <Reveal key={m.id} delay={i * 0.06}>
+              <MatchCard match={m} headline={analyses[m.id]?.content.titular} />
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-14 grid gap-4 lg:grid-cols-3">
+        <Reveal className="lg:col-span-3 xl:col-span-1">
+          <div className="card h-full p-5">
+            <h3 className="font-display text-lg font-bold uppercase tracking-wide">Goles por partido</h3>
+            <p className="mb-4 text-xs text-ink-3">Últimos {recent.length} encuentros</p>
+            <GoalsChart data={goals} />
+          </div>
+        </Reveal>
+        <Reveal delay={0.05} className="lg:col-span-3 xl:col-span-1">
+          <div className="card h-full p-5">
+            <h3 className="font-display text-lg font-bold uppercase tracking-wide">Precisión de pase</h3>
+            <p className="mb-4 text-xs text-ink-3">% de pases completados por partido</p>
+            <TrendChart data={passTrend} unit="%" domain={[40, 100]} />
+          </div>
+        </Reveal>
+        <Reveal delay={0.1} className="lg:col-span-3 xl:col-span-1">
+          <div className="card h-full p-5">
+            <h3 className="font-display text-lg font-bold uppercase tracking-wide">Valoración del equipo</h3>
+            <p className="mb-4 text-xs text-ink-3">Media de los jugadores registrados</p>
+            <TrendChart data={ratingTrend} digits={2} domain={[5, 10]} />
+          </div>
+        </Reveal>
+      </section>
+
+      <section className="mt-14">
+        <SectionTitle title="Líderes del equipo" action={<Link href="/jugadores" className="text-sm text-gold hover:underline">Plantilla →</Link>} />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {leaders.map((l, i) => (
+            <Reveal key={l.label} delay={i * 0.06}>
+              <div className="card card-hover relative overflow-hidden p-5">
+                <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gold/10 blur-2xl" aria-hidden />
+                <p className="text-xs uppercase tracking-wider text-ink-3">{l.label}</p>
+                <p className="mt-2 truncate font-display text-2xl font-bold">{l.p.name}</p>
+                <p className="mt-1 flex items-center gap-2 text-sm">
+                  <span className="text-gold">{l.value}</span>
+                  <span className="text-ink-3">· {POS_LABEL[l.p.mainPos]} · {l.p.apps} PJ</span>
+                </p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Hero({ summary }: { summary?: ReturnType<typeof summarize> }) {
+  return (
+    <section className="relative flex flex-col items-center gap-8 py-12 text-center md:flex-row md:py-16 md:text-left">
+      <div className="relative shrink-0">
+        <div className="absolute inset-6 rounded-full bg-gold/20 blur-3xl" aria-hidden />
         <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
+          src="/brand/escudo.png"
+          alt="Escudo de Aguadulce 1848"
+          width={240}
+          height={240}
           priority
+          className="crest-glow animate-float relative h-44 w-44 md:h-60 md:w-60"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+      </div>
+      <div className="flex-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-crimson">EA SPORTS FC · Clubes Pro · Panamá</p>
+        <h1 className="mt-2 font-display text-5xl font-extrabold uppercase leading-[0.9] tracking-tight sm:text-7xl">
+          {CLUB.name.split(" ")[0]} <span className="text-gold-gradient">{CLUB.name.split(" ")[1]}</span>
+        </h1>
+        <p className="mt-4 max-w-xl text-ink-2">
+          Estadísticas de cada partido, análisis de rendimiento y crónicas generadas con inteligencia artificial.
+        </p>
+        <div className="mt-5">
+          <SocialIcons />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        {summary && (
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 md:justify-start">
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-ink-3">Balance</p>
+              <p className="font-display text-3xl font-bold">
+                <span className="text-win">{summary.wins}V</span> <span className="text-draw">{summary.draws}E</span>{" "}
+                <span className="text-loss">{summary.losses}D</span>
+              </p>
+            </div>
+            <div>
+              <p className="mb-1 text-[11px] uppercase tracking-wider text-ink-3">Últimos 5</p>
+              <FormStrip matches={summary.form} />
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-ink-3">Goles</p>
+              <p className="font-display text-3xl font-bold">
+                {summary.goalsFor}
+                <span className="text-ink-3">:</span>
+                {summary.goalsAgainst}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  digits = 0,
+  suffix = "",
+  hint,
+}: {
+  label: string;
+  value: number | null;
+  digits?: number;
+  suffix?: string;
+  hint?: string;
+}) {
+  return (
+    <div className="card p-4">
+      <p className="text-[11px] uppercase tracking-wider text-ink-3">{label}</p>
+      <p className="mt-1 font-display text-3xl font-bold tabular-nums">
+        {value === null ? "–" : <CountUp value={value} digits={digits} suffix={suffix} />}
+      </p>
+      {hint && <p className="mt-0.5 text-xs text-ink-3">{hint}</p>}
+    </div>
+  );
+}
+
+function SectionTitle({ title, action }: { title: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex items-end justify-between">
+      <h2 className="font-display text-3xl font-bold uppercase tracking-wide">
+        <span className="mr-2 inline-block h-6 w-1.5 -translate-y-0.5 rounded-full bg-gold align-middle" aria-hidden />
+        {title}
+      </h2>
+      {action}
     </div>
   );
 }

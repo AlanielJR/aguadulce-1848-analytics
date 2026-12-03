@@ -1,26 +1,109 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-navy-950: #050b16;
+  --color-navy-900: #0a1628;
+  --color-navy-850: #0d1b31;
+  --color-navy-800: #0f1d33;
+  --color-navy-700: #16294a;
+  --color-navy-600: #213a63;
+  --color-navy-400: #5a73a0;
+  --color-gold: #e3b341;
+  --color-gold-soft: #f2d27e;
+  --color-gold-deep: #c8941f;
+  --color-crimson: #e23d3d;
+  --color-ink: #eef2f8;
+  --color-ink-2: #aab6cc;
+  --color-ink-3: #7486a6;
+  --color-win: #34c77b;
+  --color-draw: #9aa7bd;
+  --color-loss: #ef5350;
+
+  /* series de gráficos (validadas para daltonismo sobre navy-800) */
+  --color-series-us: #c8941f;
+  --color-series-them: #6f8fd8;
+
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-barlow);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-navy-950);
+  color: var(--color-ink);
+}
+
+/* Fondo: degradado + líneas de campo muy sutiles */
+.bg-stadium {
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgb(227 179 65 / 0.13), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, rgb(226 61 61 / 0.10), transparent 60%),
+    linear-gradient(180deg, var(--color-navy-900), var(--color-navy-950) 70%);
+}
+
+.pitch-lines {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 75%);
+}
+
+.card {
+  background: linear-gradient(180deg, rgb(22 41 74 / 0.55), rgb(13 27 49 / 0.75));
+  border: 1px solid rgb(255 255 255 / 0.07);
+  border-radius: 1.25rem;
+  backdrop-filter: blur(10px);
+}
+
+.card-hover {
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.card-hover:hover {
+  transform: translateY(-3px);
+  border-color: rgb(227 179 65 / 0.45);
+  box-shadow: 0 18px 40px -18px rgb(227 179 65 / 0.35);
+}
+
+.text-gold-gradient {
+  background: linear-gradient(180deg, var(--color-gold-soft), var(--color-gold) 55%, var(--color-gold-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.crest-glow {
+  filter: drop-shadow(0 0 28px rgb(227 179 65 / 0.35)) drop-shadow(0 10px 30px rgb(0 0 0 / 0.5));
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04));
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+  border-radius: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float, .skeleton { animation: none; }
+  .card-hover:hover { transform: none; }
+}
+
+::selection {
+  background: rgb(227 179 65 / 0.35);
 }
